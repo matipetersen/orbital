@@ -13,6 +13,8 @@ import {
   type Season,
   TRAITS,
   decisionById,
+  formatOf,
+  gridOrder,
   pointsFor,
   raceTune,
   seasonRace,
@@ -60,7 +62,7 @@ function teamTable(s: Season): HTMLElement {
 function calendar(s: Season): HTMLElement {
   return h('div', { class: 'grid' },
     ...s.rounds.map((r, i) => h('div', { class: 'panel', style: i === s.round ? 'border-color:var(--amber)' : '' },
-      h('div', { class: i === s.round ? 'amber' : 'k' }, `Ronda ${i + 1}${r.name ? ` · ${r.name}` : ''}`),
+      h('div', { class: i === s.round ? 'amber' : 'k' }, `Ronda ${i + 1} · ${formatOf(r) === 'sprint' ? 'SPRINT' : 'GP'}${r.name ? ` · ${r.name}` : ''}`),
       h('div', { class: 'k' }, TRAITS[r.trait].name),
       r.order ? h('div', { class: r.playerPlace && r.playerPlace <= 10 ? 'good' : 'bad' }, `Tu resultado: ${place(r.playerPlace)}${r.playerPlace ? ` (+${pointsFor(r.playerPlace)} pts)` : ''}`) : null,
     )),
@@ -83,7 +85,9 @@ function setupPicker(c: ArcadeController, s: Season): HTMLElement[] {
       kv('Casco', pct(tune.hull), tune.hull >= 1 ? 'good' : 'bad'),
       kv('Giro', pct(tune.turn), tune.turn >= 1 ? 'good' : 'bad'),
     ),
-    h('p', { class: 'sub' }, `Incluye el desarrollo de la escudería y las decisiones pendientes. El combustible no alcanza para ${LAPS} vueltas a fondo: podés parar en boxes aterrizando en tu plataforma, que recarga combustible y casco.`),
+    h('p', { class: 'sub' }, formatOf(s.rounds[s.round]) === 'sprint'
+      ? 'Incluye el desarrollo de la escudería y las decisiones pendientes. En un sprint no hay boxes: lo que cargás al salir es lo que tenés, más las celdas de combustible del camino.'
+      : `Incluye el desarrollo de la escudería y las decisiones pendientes. El combustible no alcanza para ${LAPS} vueltas a fondo: podés parar en boxes aterrizando en tu plataforma, que recarga combustible y casco.`),
   ];
 }
 
@@ -116,7 +120,9 @@ export const seasonScreens = {
       h('p', { class: 'sub' }, 'Una temporada de Grandes Premios al estilo Fórmula 1, en el espacio.'),
       h('div', { class: 'panel' },
         h('ul', { class: 'tight' },
-          h('li', {}, `${ROUNDS} Grandes Premios, ${LAPS} vueltas cada uno, con 20 naves: diez escuderías de dos pilotos. La tuya es Orbital Racing.`),
+          h('li', {}, `${ROUNDS} carreras con 20 naves: diez escuderías de dos pilotos. La tuya es Orbital Racing.`),
+          h('li', {}, `Grandes Premios: ${LAPS} vueltas alrededor de un planeta, saliendo y aterrizando en tu propia plataforma.`),
+          h('li', {}, 'Sprints por el espacio: una travesía de un planeta a una meta lejana, pasando junto a otros mundos y cinturones de rocas. Grilla invertida: el líder del campeonato sale último.'),
           h('li', {}, `Puntos para los diez primeros: ${POINTS.join(', ')}. Gana el campeonato quien más sume.`),
           h('li', {}, `Cuando el ganador aterriza, tenés ${CLOSING} s para llegar: después se baja la bandera a cuadros.`),
           h('li', {}, 'Entre carreras decidís: configuración de la nave, mejoras con los créditos del equipo y decisiones de la escudería que cambian la temporada.'),
@@ -158,10 +164,13 @@ export const seasonScreens = {
         : null,
       h('div', { class: 'panel' },
         h('h2', {}, info.name.toUpperCase()),
+        kv('Formato', formatOf(info) === 'sprint' ? 'Sprint por el espacio' : `Gran Premio · ${LAPS} vueltas`, 'amber'),
         kv('Circuito', TRAITS[info.trait].name, info.trait === 'clasico' ? '' : 'amber'),
         h('p', { class: 'k' }, TRAITS[info.trait].desc),
-        kv('Vueltas', String(LAPS)),
         kv('Naves', String(s.drivers.length)),
+        formatOf(info) === 'sprint'
+          ? kv('Tu lugar en la grilla', `${gridOrder(s).indexOf(s.drivers.findIndex((d) => d.player)) + 1}º (grilla invertida)`)
+          : null,
         h('div', { class: 'row', style: 'margin-top:8px' },
           btn(card ? 'PRIMERO DECIDÍ ARRIBA' : 'A LA GRILLA', () => c.startSeasonRace(), 'go', !!card),
           btn('SALIR', () => c.exit()),

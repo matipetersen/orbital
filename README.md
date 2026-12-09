@@ -112,9 +112,12 @@ y aterrizaje en la Meta; el podio son los tres primeros (`StageDef.field`, `Miss
 ### Campeonato Orbital
 
 `src/arcade/season.ts` (lógica, sin interfaz) y `src/ui/seasonScreens.ts`: una temporada estilo Fórmula 1. Ocho
-Grandes Premios de 20 naves (diez escuderías de dos pilotos con nombre, talento y nave propios) a tres vueltas, con
-puntos 25-18-15-12-10-8-6-4-2-1, campeonato de pilotos y de constructores. La carrera termina cuando aterrizás, o
-45 s después de que aterriza el ganador (bandera a cuadros); los que siguen en vuelo se clasifican por avance. Entre
+carreras de 20 naves (diez escuderías de dos pilotos con nombre, talento y nave propios): cinco Grandes Premios a tres
+vueltas alrededor de un planeta y tres sprints por el espacio (rondas 2, 5 y 7, `makeCrossing` en `src/arcade/sprint.ts`):
+de un gigante gaseoso a una meta a ~12.000 u, pasando junto a dos planetas y cinturones de rocas, sin aterrizaje y con
+grilla invertida (el líder del campeonato sale último). Todas con puntos 25-18-15-12-10-8-6-4-2-1, campeonato de
+pilotos y de constructores. La carrera termina cuando llegás (aterrizando en un GP, cruzando el último aro en un
+sprint), o 45 s después de que llega el ganador (bandera a cuadros); los que siguen en vuelo se clasifican por avance. Entre
 carreras: configuración de la nave (mapa de motor y casco), mejoras pagadas con los créditos del equipo (duran toda
 la temporada) y una decisión de escudería con consecuencias (patrocinadores, fichajes, piezas ilegales con riesgo
 de descalificación, prioridad del compañero, clima). Cada circuito tiene un rasgo (rocas, gravedad, atmósfera,

@@ -66,7 +66,7 @@ export const screens = {
       ),
       h('div', { class: 'panel', style: 'border-color:var(--amber)' },
         h('h2', {}, 'CAMPEONATO ORBITAL'),
-        h('p', {}, 'Una temporada estilo Fórmula 1: ocho Grandes Premios con veinte naves, puntos, escuderías rivales que mejoran, configuración de la nave y decisiones de equipo entre carrera y carrera.'),
+        h('p', {}, 'Una temporada estilo Fórmula 1: ocho carreras con veinte naves, entre Grandes Premios alrededor de un planeta y sprints por el espacio, puntos, escuderías rivales que mejoran, configuración de la nave y decisiones de equipo entre carrera y carrera.'),
         btn('JUGAR LA TEMPORADA', () => app.openSeason(), 'go'),
       ),
       h('div', { class: 'panel' },

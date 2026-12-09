@@ -1,6 +1,7 @@
 import { mulberry32 } from '../sim/rng';
 import { type Upgrades, UPGRADES, UPGRADE_SLOTS, usedSlots, zeroUpgrades } from './meta';
 import { makeGrandPrix } from './procgen';
+import { makeCrossing } from './sprint';
 import { type RaceDef, type StageDef } from './types';
 
 /**
@@ -26,9 +27,9 @@ export const DIFFICULTY = [
 
 export type Trait = 'rocas' | 'gravedad' | 'atmosfera' | 'lunas' | 'clasico';
 export const TRAITS: Record<Trait, { name: string; desc: string }> = {
-  rocas: { name: 'Cinturón denso', desc: 'El doble de rocas en la órbita de los aros: el casco sufre.' },
-  gravedad: { name: 'Planeta pesado', desc: 'Gravedad un 35 % más fuerte: despegar y frenar cuestan más empuje.' },
-  atmosfera: { name: 'Atmósfera espesa', desc: 'Mucho rozamiento cerca del suelo: frena y gasta combustible.' },
+  rocas: { name: 'Cinturón denso', desc: 'El doble de rocas en los cinturones del circuito: el casco sufre.' },
+  gravedad: { name: 'Planetas pesados', desc: 'Gravedad un 35 % más fuerte: curvas más cerradas y más empuje para frenar o salir del pozo.' },
+  atmosfera: { name: 'Atmósfera espesa', desc: 'Mucho rozamiento cerca del planeta de salida: frena y gasta combustible.' },
   lunas: { name: 'Lunas rápidas', desc: 'Las dos lunas orbitan al doble de velocidad y cruzan la pista.' },
   clasico: { name: 'Circuito clásico', desc: 'Sin sorpresas: gana el que mejor vuela.' },
 };
@@ -73,9 +74,16 @@ export interface Driver {
   player?: boolean;
 }
 
+/** Grand Prix: laps round one planet from your own pad. Sprint: a point-to-point crossing of open space. */
+export type Format = 'gp' | 'sprint';
+/** Rounds (0-based) run as sprints across space; the rest are Grands Prix. */
+export const SPRINT_ROUNDS = [1, 4, 6];
+
 export interface RoundInfo {
   seed: number;
   trait: Trait;
+  /** Missing in seasons saved before sprints existed: those are all Grands Prix. */
+  format?: Format;
   name?: string;
   /** Driver indices in finishing order, and which of them did not finish. */
   order?: number[];
@@ -156,10 +164,12 @@ export function newSeason(seed = Math.floor(Math.random() * 1e9), difficulty = 1
     for (let k = t === 0 ? 1 : 0; k < 2; k++) drivers.push({ name: names.pop()!, team: t, talent: r2(0.92 + 0.14 * rnd()), points: 0, wins: 0, podiums: 0 });
   }
   const traits: Trait[] = ['clasico', 'rocas', 'gravedad', 'atmosfera', 'lunas'];
-  const rounds: RoundInfo[] = Array.from({ length: ROUNDS }, (_, i) => ({
-    seed: Math.floor(rnd() * 1e6) + i,
-    trait: i === 0 ? 'clasico' : traits[Math.floor(rnd() * traits.length)],
-  }));
+  const rounds: RoundInfo[] = Array.from({ length: ROUNDS }, (_, i) => {
+    const format: Format = SPRINT_ROUNDS.includes(i) ? 'sprint' : 'gp';
+    // Sprints have no moons, so they never get that trait.
+    const pool = format === 'sprint' ? traits.filter((t) => t !== 'lunas') : traits;
+    return { seed: Math.floor(rnd() * 1e6) + i, trait: i === 0 ? 'clasico' : pool[Math.floor(rnd() * pool.length)], format };
+  });
   return {
     version: 1,
     seed,
@@ -174,7 +184,7 @@ export function newSeason(seed = Math.floor(Math.random() * 1e9), difficulty = 1
     pending: freshPending(),
     event: null,
     seen: [],
-    news: ['Arranca la temporada: ocho Grandes Premios, veinte naves y puntos para los diez primeros.'],
+    news: ['Arranca la temporada: ocho carreras (cinco Grandes Premios y tres sprints por el espacio), veinte naves y puntos para los diez primeros.'],
     dq: 0,
     difficulty,
     done: false,
@@ -226,8 +236,61 @@ export function roster(s: Season): RosterEntry[] {
 }
 
 /** The Grand Prix of the current round: twenty ships, three laps, the trait of the circuit applied. */
+export const formatOf = (info: RoundInfo): Format => info.format ?? 'gp';
+
+/**
+ * Starting order for a sprint, pole first: the championship upside down (the leader starts last), as in a
+ * reversed-grid sprint. Before anyone has points the order is drawn from the round's seed.
+ */
+export function gridOrder(s: Season): number[] {
+  const scored = s.drivers.some((d) => d.points > 0);
+  if (scored) return [...standings(s)].reverse();
+  const rnd = mulberry32(s.rounds[s.round].seed);
+  const order = s.drivers.map((_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
+}
+
+/** The sprint of the current round: twenty ships on a grid on the giant, a crossing of open space, no landing. */
+function sprintRace(s: Season): RaceDef {
+  const info = s.rounds[s.round];
+  const ai = roster(s);
+  const st: StageDef = JSON.parse(JSON.stringify(makeCrossing(info.seed, Math.min(1, 0.2 + s.round * 0.1))));
+  const giant = st.bodies[0];
+  // Grid spots along the surface, centred on the course: pole in the middle, then alternating either side.
+  const step = 46 / giant.r;
+  const centre = st.start.angle;
+  const spot = (k: number): number => centre + (k === 0 ? 0 : (k % 2 ? 1 : -1) * Math.ceil(k / 2) * step);
+  const grid = gridOrder(s);
+  const angleOf = (driver: number): number => spot(grid.indexOf(driver));
+  const player = s.drivers.findIndex((d) => d.player);
+  st.start = { body: giant.id, angle: angleOf(player) };
+  st.field = {
+    body: giant.id,
+    slots: ai.map((r) => (angleOf(r.driver) * 180) / Math.PI),
+    podium: ai.length + 1,
+    laps: 1,
+    dir: 1,
+    closing: CLOSING,
+    sprint: true,
+    roster: ai.map((r) => ({ name: r.name, color: r.color, thrust: r.thrust, pace: r.pace, noise: r.noise })),
+  };
+  if (info.trait === 'rocas') st.asteroids = st.asteroids.map((a) => ({ ...a, count: Math.round(a.count * 1.7) }));
+  // The giant keeps its gravity (every ship has to be able to lift off); the planets on the way get heavier.
+  if (info.trait === 'gravedad') for (const b of st.bodies.slice(1, 3)) b.g = Math.round(b.g * 1.35);
+  if (info.trait === 'atmosfera') giant.atm = { h: 110, drag: 0.006 };
+  st.kind = 'Campeonato';
+  st.par = 150;
+  st.blurb = `Ronda ${s.round + 1} de ${ROUNDS} · sprint. ${ai.length + 1} naves salen en grilla desde ${giant.name}: el líder del campeonato sale último. ${TRAITS[info.trait].desc} Cruzar el último aro es la llegada. Puntos para los diez primeros.`;
+  return { id: `temporada-${s.round + 1}`, name: st.name.toUpperCase(), subtitle: `Campeonato · ronda ${s.round + 1} · sprint`, blurb: st.blurb, stages: [st] };
+}
+
 export function seasonRace(s: Season): RaceDef {
   const info = s.rounds[s.round];
+  if (formatOf(info) === 'sprint') return sprintRace(s);
   const ai = roster(s);
   const base = makeGrandPrix(info.seed, ai.length + 1).stages[0];
   const st: StageDef = JSON.parse(JSON.stringify(base));
@@ -321,7 +384,7 @@ export function applyRace(s: Season, order: number[], dnf: number[], rnd: () => 
   info.dnf = dnf;
   info.playerPlace = playerPlace ?? undefined;
   const winner = s.drivers[classified[0]];
-  if (winner) lines.unshift(`${winner.player ? '¡Ganaste' : `Ganó ${winner.name} (${s.teams[winner.team].name})`}${winner.player ? ' el Gran Premio!' : '.'}`);
+  if (winner) lines.unshift(winner.player ? `¡Ganaste ${formatOf(info) === 'sprint' ? 'el sprint' : 'el Gran Premio'}!` : `Ganó ${winner.name} (${s.teams[winner.team].name}).`);
   // AI teams develop their ships between races; the player develops through the shop and decisions.
   s.teams.forEach((t, i) => {
     if (i === 0) return;

@@ -145,3 +145,92 @@ export function makeSprintStage(seed: number, d: number): StageDefLike {
 const RIVAL_NAMES = ['Cometa Roja', 'Aguja', 'Relámpago', 'Fantasma', 'Víbora', 'Sombra'];
 const pickName = (x: number): string => RIVAL_NAMES[Math.floor(x * RIVAL_NAMES.length)];
 type StageDefLike = ReturnType<typeof stage>;
+
+const WORLDS: [string, string][] = [['Tethys', '#c8d4ff'], ['Ardent', '#ff6a3c'], ['Cyra', '#7dff6b'], ['Moros', '#b46bff'], ['Halcyon', '#4dffd2'], ['Vulca', '#ffb000']];
+const STARS: [string, string][] = [['Faro Sirio', '#c8d4ff'], ['Puerta de Vega', '#7dffe8'], ['Baliza Antares', '#ff5a3c'], ['Meta Rigel', '#4b8bff']];
+
+/**
+ * A crossing of open space for the championship: start on a gas giant, swing past two planets on the way and cross
+ * a finish line about ten thousand units out, with rock belts around the giant and the second planet. There is no
+ * landing: crossing the last gate ends the race. d is difficulty (0 easy .. 1 hard).
+ */
+export function makeCrossing(seed: number, d: number): StageDefLike {
+  const r = (k: number): number => {
+    const x = Math.sin(seed * 91.17 + k * 47.71) * 24634.6345;
+    return x - Math.floor(x);
+  };
+  const [gName, gColor] = GIANTS[Math.floor(r(1) * GIANTS.length)];
+  const deg = Math.round(r(2) * 360);
+  const a = deg * d2r;
+  // Along the course (u) and across it (v).
+  const at = (u: number, v: number): { x: number; y: number } => ({ x: R(Math.cos(a) * u - Math.sin(a) * v), y: R(Math.sin(a) * u + Math.cos(a) * v) });
+  const rad = 500 + R(r(3) * 60);
+  const side = r(4) < 0.5 ? 1 : -1;
+  const w1 = WORLDS[Math.floor(r(5) * WORLDS.length)];
+  let w2 = WORLDS[Math.floor(r(6) * WORLDS.length)];
+  if (w2 === w1) w2 = WORLDS[(WORLDS.indexOf(w1) + 1) % WORLDS.length];
+  const [fName] = STARS[Math.floor(r(7) * STARS.length)];
+  const len = R(11500 + 2000 * d);
+  const p1 = { u: R(len * 0.33), v: side * R(650 + 250 * r(8)), r: 150 + R(r(9) * 60) };
+  const p2 = { u: R(len * 0.68), v: -side * R(650 + 250 * r(10)), r: 170 + R(r(11) * 70) };
+  const c1 = at(p1.u, p1.v);
+  const c2 = at(p2.u, p2.v);
+  const bodies: BodyDef[] = [
+    { id: 'gigante', name: gName, r: rad, g: 70 + R(r(12) * 12), color: gColor, x: 0, y: 0, atm: { h: 90, drag: 0.002 }, pads: [pad(`Base ${gName}`, true, 60, deg)] },
+    { id: 'p1', name: w1[0], r: p1.r, g: 70 + R(r(13) * 20), color: w1[1], ...c1 },
+    { id: 'p2', name: w2[0], r: p2.r, g: 75 + R(r(14) * 20), color: w2[1], ...c2 },
+    { ...outpost(len + 600, deg), name: fName },
+  ];
+  // Waypoints: out of the giant, round the near side of each planet (a gravity assist bends the line), then the finish.
+  const flyBy = (p: typeof p1, out: number): { u: number; v: number } => ({ u: p.u, v: p.v - Math.sign(p.v) * (p.r + out) });
+  const wps = [{ u: rad + 420, v: 0 }, flyBy(p1, 230), flyBy(p2, 240), { u: len, v: 0 }];
+  const pts: { u: number; v: number }[] = [];
+  const per = [3, 3, 3];
+  for (let s = 0; s < 3; s++) {
+    for (let k = 0; k < per[s]; k++) {
+      const t = k / per[s];
+      pts.push({ u: wps[s].u + (wps[s + 1].u - wps[s].u) * t, v: wps[s].v + (wps[s + 1].v - wps[s].v) * t + Math.sin((s * 3 + k) * 1.9) * 70 * (k ? 1 : 0) });
+    }
+  }
+  pts.push(wps[3]);
+  const gates: GateDef[] = pts.map((p, i) => {
+    let { x, y } = at(p.u, p.v);
+    // Keep every gate well clear of the planets.
+    for (const b of bodies.slice(1, 3)) {
+      const dx = x - (b.x ?? 0);
+      const dy = y - (b.y ?? 0);
+      const dd = Math.hypot(dx, dy);
+      const clear = b.r + 170;
+      if (dd < clear) {
+        x = R((b.x ?? 0) + (dx / dd) * clear);
+        y = R((b.y ?? 0) + (dy / dd) * clear);
+      }
+    }
+    return { x, y, r: i === pts.length - 1 ? 70 : 54, final: i === pts.length - 1 };
+  });
+  const belt = R(110 + 110 * d);
+  const asteroids = [
+    { count: belt, seed: seed + 1, around: 'gigante', rIn: rad + 300, rOut: rad + 1700, size: [6, 12] as [number, number], speed: 1.0 },
+    { count: R(belt * 0.35), seed: seed + 2, around: 'gigante', rIn: rad + 300, rOut: rad + 1700, size: [6, 12] as [number, number], speed: -0.9 },
+    { count: R(50 + 50 * d), seed: seed + 3, around: 'p2', rIn: p2.r + 380, rOut: p2.r + 900, size: [5, 10] as [number, number], speed: 1.0 },
+  ];
+  const mid = at(R(len * 0.5), 0);
+  return stage({
+    id: 1,
+    name: `Travesía ${gName}–${fName.split(' ').slice(-1)[0]}`,
+    blurb: `Sprint por el espacio: salís de ${gName}, pasás junto a ${w1[0]} y ${w2[0]} y cruzás la meta en ${fName}, a ${len} unidades. Sin aterrizaje: el último aro es la llegada.`,
+    skulls: Math.max(3, Math.min(5, 3 + Math.round(d * 2))),
+    bodies,
+    gates,
+    asteroids,
+    fields: r(15) < 0.5 ? [{ x: mid.x, y: mid.y, r: 700, kind: 'radiation', dps: 4, color: '#ff2bd6', label: 'NEBULOSA' }] : [],
+    cells: [at(R(len * 0.2), 0), at(R(len * 0.5), R(-side * 200)), at(R(len * 0.82), 0)].map((p) => ({ ...p, fuel: 30 })),
+    start: { body: 'gigante', angle: a },
+    rivalStart: { body: 'gigante', angle: a + 0.1 },
+    sprint: true,
+    rival: { skill: 0.94, name: pickName(r(16)), delay: 4, ai: { noise: 0.12, interval: 0.15 } },
+    finish: { body: 'puesto', pad: 0 },
+    par: 75,
+    kind: 'Sprint',
+  });
+}
