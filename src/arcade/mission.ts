@@ -230,7 +230,8 @@ export class Mission {
    */
   private applyFieldRoute(ship: Ship, angle: number): void {
     const f = this.def.field;
-    if (!f) return;
+    // A sprint from a grid: the stage's own gates, the same for everybody.
+    if (!f || f.sprint) return;
     const a = this.arena;
     const bi = a.bodyIndex(f.body);
     const body = a.bodies[bi];
@@ -298,7 +299,7 @@ export class Mission {
   /** Lap the player is on (1-based) and the number of laps, in a mass start. */
   lap(): { lap: number; laps: number } | null {
     const f = this.def.field;
-    if (!f) return null;
+    if (!f || f.sprint) return null;
     const ring = this.arena.gates.length;
     return { lap: Math.min(f.laps, Math.floor(this.player.nextGate / ring) + 1), laps: f.laps };
   }

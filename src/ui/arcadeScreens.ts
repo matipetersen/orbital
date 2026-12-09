@@ -31,7 +31,7 @@ const ARCADE_HELP: [string, string][] = [
   ['Cápsulas', 'Tocá CÁP para recuperar combustible y casco. Se recargan en cada estación.'],
   ['Rival', 'Sale en el mismo instante que vos (nadie espera en la largada), corre a la vez y se pueden chocar. Su fuerza se cambia en el centro de misión: RIVAL FÁCIL, NORMAL o DIFÍCIL. Un golpe fuerte lo frena a él también.'],
   ['Práctica', 'Las etapas que ya alcanzaste se pueden practicar sin vidas ni recompensas, con la nave básica.'],
-  ['Campeonato', 'Ocho Grandes Premios con veinte naves y tres vueltas. Puntos para los diez primeros (25, 18, 15...). Cuando aterriza el ganador tenés 45 s antes de la bandera a cuadros. Entre carreras elegís la configuración (motor y casco), comprás mejoras con los créditos del equipo y tomás decisiones de escudería. Si te falta combustible, aterrizá en tu plataforma: es tu box y recarga todo.'],
+  ['Campeonato', 'Ocho carreras con veinte naves: Grandes Premios de tres vueltas alrededor de un planeta y sprints por el espacio, de un planeta a una meta lejana, que se ganan cruzando el último aro (en los sprints la grilla está invertida: el líder sale último). Puntos para los diez primeros (25, 18, 15...). Cuando llega el ganador tenés 45 s antes de la bandera a cuadros. Entre carreras elegís la configuración (motor y casco), comprás mejoras con los créditos del equipo y tomás decisiones de escudería. Si te falta combustible, aterrizá en tu plataforma: es tu box y recarga todo.'],
 ];
 
 let endlessCard: ReturnType<typeof makeEndlessRace> | null = null;
@@ -167,8 +167,8 @@ export const arcadeScreens = {
       ...(stageNotes(def).length ? [h('ul', { class: 'tight' }, ...stageNotes(def).map((n) => h('li', {}, n)))] : []),
       h('div', { class: 'panel' },
         def.field ? kv('Naves en la grilla', String(def.field.slots.length + 1), 'bad') : kv('Rival', def.rival.name, 'bad'),
-        def.field ? kv('Vueltas', String(def.field.laps)) : null,
-        kv('Aros', def.field ? `${def.gates.length} por vuelta` : String(def.gates.length)),
+        def.field && !def.field.sprint ? kv('Vueltas', String(def.field.laps)) : null,
+        kv('Aros', def.field && !def.field.sprint ? `${def.gates.length} por vuelta` : String(def.gates.length)),
         kv('Vidas', m.practice ? 'sin límite' : `${m.lives}`),
         kv('Cápsulas', String(m.kits)),
         kv('Datos que llevás', String(m.carried)),

@@ -106,6 +106,8 @@ export interface StageDef {
     dir: 1 | -1;
     /** Seconds the race stays open after the first ship lands (the chequered flag); the championship uses it. */
     closing?: number;
+    /** A point-to-point sprint from a grid: everybody flies the stage's own gates once and nobody lands. */
+    sprint?: boolean;
     /** Named AI pilots for each slot, with their own strength (championship races). */
     roster?: { name: string; color: string; thrust: number; pace: number; noise: number }[];
   };
